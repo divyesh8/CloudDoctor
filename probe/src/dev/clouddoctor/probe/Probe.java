@@ -126,6 +126,7 @@ public final class Probe {
         int dotEnvCommitted = 0;
         int dotEnvExampleOnly = 0;
         int missingEnvFileRefs = 0;
+        int unresolvableEnvFileRefs = 0;
         long servicesSeen = 0;
 
         Map<String, Integer> refusalReasons = new TreeMap<>();
@@ -189,8 +190,16 @@ public final class Probe {
                     servicesSeen++;
 
                     for (String ref : svc.envFiles()) {
-                        Path p = projectDir.resolve(ref.replace('\\', '/')).normalize();
-                        if (!Files.isRegularFile(p)) {
+                        // An env_file path is itself a config value and may be
+                        // interpolated: env_file: ${DC_ENV_FILE:-.env}. Resolve it
+                        // before touching the filesystem -- an unresolvable path is a
+                        // value we cannot know, not a file we can try to open.
+                        if (!(classify(ref, looseScope) instanceof Value.Known knownRef)) {
+                            unresolvableEnvFileRefs++;
+                            continue;
+                        }
+                        Path p = safeResolve(projectDir, knownRef.text());
+                        if (p == null || !Files.isRegularFile(p)) {
                             missingEnvFileRefs++;
                             continue;
                         }
@@ -236,7 +245,8 @@ public final class Probe {
                 composeParsed, composeUnsupported, servicesSeen);
         System.out.printf(".env committed %d repos   only .env.example %d repos%n",
                 dotEnvCommitted, dotEnvExampleOnly);
-        System.out.printf("env_file refs pointing at absent files: %d%n", missingEnvFileRefs);
+        System.out.printf("env_file refs: %d point at absent files, %d have unresolvable paths%n",
+                missingEnvFileRefs, unresolvableEnvFileRefs);
 
         System.out.println();
         System.out.println("--- A2: unknown-skip rate (the number that decides soundness) ---");
@@ -358,6 +368,19 @@ public final class Probe {
             return new long[] {total, fix, fixCfg};
         } catch (Exception ex) {
             return new long[] {0, 0, 0};
+        }
+    }
+
+    /**
+     * Windows rejects paths containing ':', so a still-unresolved {@code ${VAR:-default}}
+     * would throw instead of being counted. A malformed path must never abort a
+     * corpus run.
+     */
+    private static Path safeResolve(Path base, String rel) {
+        try {
+            return base.resolve(rel.replace('\\', '/')).normalize();
+        } catch (java.nio.file.InvalidPathException e) {
+            return null;
         }
     }
 
