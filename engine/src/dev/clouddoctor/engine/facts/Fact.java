@@ -16,6 +16,16 @@ import java.nio.file.Path;
 public record Fact(Urn subject, Predicate predicate, Object object, Origin source) {
 
     public enum Predicate {
+        /**
+         * The file named by {@code object} was read successfully.
+         *
+         * <p>Earned by INV-04, which cannot function without it: "this file does not
+         * exist" and "this key is missing from the file" demand opposite behaviour,
+         * and only the second is a finding. Without a file-level fact an invariant
+         * cannot tell them apart, and would report drift against every repository
+         * that correctly gitignores its .env.
+         */
+        FILE_PRESENT,
         /** Subject (an env var) is declared in the file named by {@code object}. */
         DECLARED_IN,
         /** Subject (an env var) resolves to the value named by {@code object}. */
