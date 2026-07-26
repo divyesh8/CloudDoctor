@@ -1,0 +1,14 @@
+# build output
+out/
+*.class
+*.jar
+
+# The corpus cache lives OUTSIDE this repo (%LOCALAPPDATA%\clouddoctor\cache) so
+# OneDrive never syncs several GB of cloned repositories. Only manifests are
+# tracked. The drive root is not usable: its default ACL lets a standard user
+# create directories but not files.
+cache/
+corpus/cache/
+
+# probe results are regenerated, not tracked
+probe-results/
